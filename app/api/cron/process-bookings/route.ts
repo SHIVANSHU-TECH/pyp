@@ -1,5 +1,5 @@
-import { createAdminClient, isSupabaseConfigured } from "@/lib/supabase/admin";
-import { jsonError, jsonOk, rpcMessage } from "@/lib/http";
+import { jsonError, jsonOk } from "@/lib/http";
+import { processBookingLifecycle } from "@/lib/lifecycle";
 
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -7,9 +7,7 @@ export async function GET(request: Request) {
   if (!secret || auth !== `Bearer ${secret}`) {
     return jsonError("Unauthorized", 401);
   }
-  if (!isSupabaseConfigured()) return jsonOk({ skipped: true });
-  const admin = createAdminClient();
-  const { data, error } = await admin.rpc("process_booking_lifecycle");
-  if (error) return jsonError(rpcMessage(error), 500);
-  return jsonOk(data);
+  const result = await processBookingLifecycle(true);
+  if ("error" in result && result.error) return jsonError(result.error, 500);
+  return jsonOk(result);
 }

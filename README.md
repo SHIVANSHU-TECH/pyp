@@ -51,13 +51,21 @@ Events: `payment.captured`, `order.paid`, `payment.failed`.
 
 `GET /api/cron/process-bookings` with `Authorization: Bearer $CRON_SECRET`.
 
-Vercel Cron is configured in `vercel.json`. On the Hobby plan, minute crons require Pro; enable `pg_cron` in Supabase as a backup:
+Vercel Cron in `vercel.json` runs **once per day** (`0 0 * * *`). That is required on the Hobby plan, which does not allow `* * * * *`.
+
+Promotions still start and end on time without a minute-level Vercel cron:
+
+- The homepage and availability APIs run `process_booking_lifecycle` on request
+- The live stats poll (every ~20s) also reconciles state while visitors are on the site
+- A daily Vercel job is a safety net for overnight windows with no traffic
+
+For minute-level processing without Vercel Pro, enable `pg_cron` in Supabase:
 
 ```sql
 select cron.schedule('process-bookings', '* * * * *', $$ select process_booking_lifecycle(); $$);
 ```
 
-The homepage also reconciles slot state on each request.
+On Vercel Pro you can change `vercel.json` back to `"schedule": "* * * * *"`.
 
 ## Local development
 

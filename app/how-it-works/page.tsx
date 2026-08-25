@@ -7,7 +7,7 @@ export default function HowItWorksPage() {
           ["Pick a slot", "There are only three homepage boards. Scarcity is the product."],
           ["Choose a window", "Book a future hour, day, or week. Overlaps are rejected."],
           ["Pay", "Razorpay collects the fee. The server verifies the signature before confirming."],
-          ["Go live automatically", "A cron job activates the promotion at start time and ends it at expiry."],
+          ["Go live automatically", "The promotion appears at start time and comes down at expiry, without a manual publish step."],
           ["Measure", "Impressions, clicks, and presence are counted from real visitors."],
         ].map(([title, body], index) => (
           <li key={title}>

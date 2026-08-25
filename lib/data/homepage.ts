@@ -1,4 +1,5 @@
 import { createAdminClient, isSupabaseConfigured } from "@/lib/supabase/admin";
+import { processBookingLifecycle } from "@/lib/lifecycle";
 import { SLOT_COUNT } from "@/lib/constants";
 import type { Slot, SlotDisplay } from "@/types/database";
 
@@ -29,7 +30,7 @@ export async function getHomepageSlots(): Promise<HomepageSlot[]> {
   }
 
   const admin = createAdminClient();
-  await admin.rpc("process_booking_lifecycle");
+  await processBookingLifecycle();
 
   const [{ data: slots }, { data: displays }] = await Promise.all([
     admin.from("slots").select("*").eq("is_active", true).order("sort_order"),
