@@ -1,18 +1,20 @@
-import { DEFAULT_PRICING } from "@/lib/constants";
+import { getSettings, ratesFromSettings } from "@/lib/settings";
+export const dynamic = "force-dynamic";
 import { formatInrFromPaise } from "@/lib/utils";
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const rates = ratesFromSettings(await getSettings());
   const rows = [
-    ["Hourly", formatInrFromPaise(DEFAULT_PRICING.hourlyRatePaise)],
-    ["Daily", formatInrFromPaise(DEFAULT_PRICING.dailyRatePaise)],
-    ["3 days", formatInrFromPaise(DEFAULT_PRICING.threeDayRatePaise)],
-    ["7 days", formatInrFromPaise(DEFAULT_PRICING.sevenDayRatePaise)],
+    ["Hourly", formatInrFromPaise(rates.hourlyRatePaise)],
+    ["Daily", formatInrFromPaise(rates.dailyRatePaise)],
+    ["3 days", formatInrFromPaise(rates.threeDayRatePaise)],
+    ["7 days", formatInrFromPaise(rates.sevenDayRatePaise)],
   ];
   return (
     <div className="mx-auto max-w-3xl px-4 py-16">
       <h1 className="display text-5xl">Pricing</h1>
       <p className="mt-4 text-zinc-600">
-        You pay for time, not permanence. The cheapest eligible package is applied automatically.
+        Choose a display window. The final booking total includes any applicable tax. Traffic and sales vary.
       </p>
       <div className="mt-10 divide-y rounded-3xl border border-zinc-200 bg-white">
         {rows.map(([label, value]) => (
@@ -22,6 +24,7 @@ export default function PricingPage() {
           </div>
         ))}
       </div>
+      <a href="/book" className="mt-8 inline-block rounded-full bg-zinc-950 px-6 py-3 font-semibold text-white">Choose your slot →</a>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { slotIsAvailable } from "@/lib/availability";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -36,9 +37,12 @@ export function BookingWizard() {
   const router = useRouter();
   const params = useSearchParams();
   const [step, setStep] = useState(0);
-  const [slotId, setSlotId] = useState(Number(params.get("slot") ?? 1));
+  const [slotId, setSlotId] = useState([1, 2, 3].includes(Number(params.get("slot"))) ? Number(params.get("slot")) : 1);
   const [date, setDate] = useState("");
   const [startTime, setStartTime] = useState("10:00");
+  const [days, setDays] = useState(0);
+  const [available, setAvailable] = useState<"loading" | "ready" | "error">("loading");
+  const [pending, setPending] = useState(false);
   const [endTime, setEndTime] = useState("14:00");
   const [occupancy, setOccupancy] = useState<OccupancyRow[]>([]);
   const [price, setPrice] = useState<PriceBreakdown | null>(null);
@@ -62,10 +66,11 @@ export function BookingWizard() {
   }, [date, startTime]);
   const endAt = useMemo(() => {
     if (!date || !endTime) return null;
+    if (days && startAt) return addMinutes(startAt, days * 1440);
     let end = zonedDateTime(new Date(`${date}T00:00:00`), endTime, DEFAULT_TIMEZONE);
     if (startAt && end <= startAt) end = addMinutes(end, 24 * 60);
     return end;
-  }, [date, endTime, startAt]);
+  }, [date, endTime, startAt, days]);
 
   useEffect(() => {
     if (!isSupabaseBrowserConfigured()) return;
@@ -77,10 +82,16 @@ export function BookingWizard() {
   }, []);
 
   useEffect(() => {
-    void fetch(`/api/availability?slotId=${slotId}`)
-      .then((res) => res.json())
-      .then((data) => setOccupancy(data.occupancy ?? []))
-      .catch(() => setOccupancy([]));
+    let current = true;
+    setAvailable("loading");
+    void fetch(`/api/availability?slotId=${slotId}`, {cache:'no-store'})
+      .then(res => { if (!res.ok) throw new Error(); return res.json(); })
+      .then(data => {
+        if (!Array.isArray(data.occupancy)) throw new Error();
+        if (current) { setOccupancy(data.occupancy); setAvailable('ready'); }
+      })
+      .catch(() => { if (current) setAvailable('error'); });
+    return () => { current = false; };
   }, [slotId]);
 
   useEffect(() => {
@@ -89,13 +100,17 @@ export function BookingWizard() {
       return;
     }
     const url = `/api/pricing?startAt=${encodeURIComponent(startAt.toISOString())}&endAt=${encodeURIComponent(endAt.toISOString())}`;
-    void fetch(url)
-      .then((res) => res.json())
+    let current = true;
+    setPrice(null);
+    void fetch(url, {cache:'no-store'})
+      .then(res => { if (!res.ok) throw new Error(); return res.json(); })
       .then((data) => {
+        if (!current) return;
         if (data.totalPaise) setPrice(data);
         else setPrice(null);
       })
-      .catch(() => setPrice(null));
+      .catch(() => { if (current) setPrice(null); });
+    return () => { current = false; };
   }, [startAt, endAt]);
 
   async function uploadImage(file: File) {
@@ -124,7 +139,10 @@ export function BookingWizard() {
     setImageUrl(data.publicUrl);
   }
 
+  const open = available === 'ready' && startAt && endAt && slotIsAvailable(
+    occupancy.map(o => ({startAt: new Date(o.start_at), endAt: new Date(o.end_at), status:o.status})), startAt, endAt);
   async function pay() {
+    if (busy || pending || !open) return;
     if (!startAt || !endAt || !price) return;
     if (!terms) {
       toast.error("Accept the terms to continue.");
@@ -156,7 +174,11 @@ export function BookingWizard() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not create booking");
 
+      if (data.amountPaise !== price.totalPaise || data.currency !== price.currency) {
+        throw new Error("Price changed. Review the new total before paying.");
+      }
       await new Promise<void>((resolve, reject) => {
+        if (typeof window.Razorpay === 'function') { resolve(); return; }
         const script = document.createElement("script");
         script.src = "https://checkout.razorpay.com/v1/checkout.js";
         script.onload = () => resolve();
@@ -173,6 +195,8 @@ export function BookingWizard() {
           description: `Slot ${slotId}`,
           order_id: data.orderId,
           handler: async (response) => {
+            setPending(true);
+            try {
             const verify = await fetch("/api/payments/verify", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -185,11 +209,14 @@ export function BookingWizard() {
             });
             const verified = await verify.json();
             if (!verify.ok) {
-              reject(new Error(verified.error || "Payment could not be verified"));
+              reject(new Error("Payment confirmation pending. Check your dashboard before paying again."));
               return;
             }
             router.push(`/book/success?booking=${data.bookingId}`);
             resolve();
+            } catch {
+              reject(new Error('Payment confirmation interrupted. Check your dashboard before paying again.'));
+            }
           },
           modal: { ondismiss: () => reject(new Error("Payment was cancelled")) },
         });
@@ -252,7 +279,12 @@ export function BookingWizard() {
             </select>
           </div>
           <div>
-            <Label htmlFor="end">End</Label>
+            <Label htmlFor="duration">Duration</Label>
+            <select id="duration" className="mt-1 h-11 w-full rounded-xl border px-3" value={days} onChange={e => setDays(Number(e.target.value))}>
+              <option value={0}>Custom end time</option>
+              {[1,3,7].map(d => <option key={d} value={d}>{d} {d===1?'day':'days'}</option>)}
+            </select>
+            {!days && <><Label htmlFor="end">End</Label>
             <select
               id="end"
               className="mt-1 h-11 w-full rounded-xl border border-zinc-300 px-3"
@@ -262,17 +294,18 @@ export function BookingWizard() {
               {times.map((time) => (
                 <option key={time}>{time}</option>
               ))}
-            </select>
+            </select></>}
           </div>
           <div className="md:col-span-2 rounded-2xl bg-zinc-50 p-4 text-sm">
             {startAt && endAt ? (
               <p>
-                {formatInZone(startAt, "d MMM yyyy, h:mm a")} – {formatInZone(endAt, "h:mm a")}
+                {formatInZone(startAt, "d MMM yyyy, h:mm a")} – {formatInZone(endAt, "d MMM yyyy, h:mm a")}
                 {price ? ` · ${formatDurationLabel(price.durationMinutes)} · ${formatInrFromPaise(price.totalPaise)}` : ""}
               </p>
             ) : (
               <p>Choose a future window. Overlaps are rejected on the server.</p>
             )}
+            <p role="status">{available === 'error' ? 'Availability unavailable. Reload before booking.' : available === 'loading' ? 'Checking the slot…' : !startAt ? 'Choose your date.' : !open ? 'This time overlaps another booking.' : !price ? 'Choose a valid future time and wait for a price.' : 'Available at last check. Confirmed when you book.'}</p>
             {occupancy.length ? (
               <p className="mt-2 text-zinc-500">{occupancy.length} existing hold(s) on this slot.</p>
             ) : null}
@@ -355,7 +388,7 @@ export function BookingWizard() {
           <p>Slot #{slotId}</p>
           {startAt && endAt ? (
             <p>
-              {formatInZone(startAt, "d MMMM yyyy")} · {formatInZone(startAt, "h:mm a")} – {formatInZone(endAt, "h:mm a")}
+              {formatInZone(startAt, "d MMMM yyyy")} · {formatInZone(startAt, "h:mm a")} – {formatInZone(endAt, "d MMM yyyy, h:mm a")}
             </p>
           ) : null}
           {price ? (
@@ -371,14 +404,15 @@ export function BookingWizard() {
         </div>
       ) : null}
 
+      {pending && <p role="status">Check confirmation in <a className="underline" href="/dashboard">your dashboard</a> before paying again.</p>}
       <div className="mt-8 flex justify-between">
-        <Button variant="outline" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0 || busy}>
+        <Button variant="outline" onClick={() => setStep((s) => Math.max(0, s - 1))} disabled={step === 0 || busy || pending}>
           Back
         </Button>
         {step < 3 ? (
-          <Button onClick={() => setStep((s) => s + 1)}>Continue</Button>
+          <Button disabled={step === 1 && (!open || !price)} onClick={() => setStep((s) => s + 1)}>Continue</Button>
         ) : (
-          <Button variant="lime" onClick={() => void pay()} disabled={busy || !price}>
+          <Button variant="lime" onClick={() => void pay()} disabled={busy || pending || !price || !open || !terms}>
             {busy ? "Working…" : "Continue to payment"}
           </Button>
         )}

@@ -1,7 +1,8 @@
+import { notifyUser } from "@/lib/notifications";
 import { requireUser, AuthError } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { verifyCheckoutSignature } from "@/lib/razorpay";
-import { notifyUser } from "@/lib/notifications";
+import { verifyCheckoutSignature, getRazorpay } from "@/lib/razorpay";
+
 import { isAllowedOrigin, jsonError, jsonOk, rpcMessage } from "@/lib/http";
 import { z } from "zod";
 
@@ -29,14 +30,19 @@ export async function POST(request: Request) {
     const admin = createAdminClient();
     const { data: booking } = await admin
       .from("bookings")
-      .select("id, user_id, razorpay_order_id")
+      .select("id, user_id, razorpay_order_id, total_paise, currency")
       .eq("id", parsed.data.bookingId)
       .maybeSingle();
     if (!booking || booking.user_id !== user.id) return jsonError("Booking not found", 404);
-    if (booking.razorpay_order_id && booking.razorpay_order_id !== parsed.data.razorpay_order_id) {
+    if (!booking.razorpay_order_id || booking.razorpay_order_id !== parsed.data.razorpay_order_id) {
       return jsonError("Order mismatch", 400);
     }
 
+    const payment = await getRazorpay().payments.fetch(parsed.data.razorpay_payment_id);
+    if (payment.order_id !== booking.razorpay_order_id || payment.currency !== booking.currency ||
+        Number(payment.amount) !== Number(booking.total_paise) || payment.status !== 'captured') {
+      return jsonError('Payment has not been confirmed. Check your dashboard before retrying.', 409);
+    }
     const { data, error } = await admin.rpc("confirm_booking_paid", {
       p_booking_id: parsed.data.bookingId,
       p_order_id: parsed.data.razorpay_order_id,
@@ -46,13 +52,12 @@ export async function POST(request: Request) {
     });
     if (error) return jsonError(rpcMessage(error), 400);
 
-    await notifyUser({
-      userId: user.id,
-      type: "booking_confirmed",
-      title: "Booking confirmed",
-      body: "Payment received. Your promotion is scheduled.",
-      metadata: { bookingId: parsed.data.bookingId },
-    }).catch(() => undefined);
+
+    if (data?.idempotent === false) {
+      await notifyUser({userId: booking.user_id, emailOnly: true, type: 'booking_confirmed',
+        title: 'Payment received', body: 'Check your Promote Yourself dashboard for the booking schedule and moderation status.'
+      }).catch(() => undefined);
+    }
 
     return jsonOk({ ok: true, result: data });
   } catch (error) {
