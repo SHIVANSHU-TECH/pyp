@@ -16,6 +16,18 @@ import type { SlotDisplay } from "@/types/database";
 export function SlotBoard({ initial }: { initial: HomepageSlot[] }) {
   const [slots, setSlots] = useState(initial);
 
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const refresh = () => setNow(Date.now());
+    refresh();
+    const timer = window.setInterval(refresh, 1000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+
   useEffect(() => {
     if (!isSupabaseBrowserConfigured()) return;
     const supabase = createClient();
@@ -25,6 +37,10 @@ export function SlotBoard({ initial }: { initial: HomepageSlot[] }) {
         "postgres_changes",
         { event: "*", schema: "public", table: "slot_display" },
         (payload) => {
+          if (payload.eventType === "DELETE") {
+            setSlots(current => current.filter(item => item.slot.id !== payload.old.slot_id));
+            return;
+          }
           const row = payload.new as SlotDisplay;
           setSlots((current) =>
             current.map((item) =>
@@ -45,7 +61,9 @@ export function SlotBoard({ initial }: { initial: HomepageSlot[] }) {
   return (
     <div className="grid gap-4 md:grid-cols-3">
       {slots.map(({ slot, display }) => {
-        const live = display.promotion && !display.is_available;
+        const live = display.promotion && !display.is_available && now !== null &&
+          (!display.start_at || Date.parse(display.start_at) <= now) &&
+          !!display.end_at && Date.parse(display.end_at) > now;
         return (
           <article
             key={slot.id}
@@ -82,6 +100,8 @@ export function SlotBoard({ initial }: { initial: HomepageSlot[] }) {
                   </Button>
                 </div>
               </ImpressionTracker>
+            ) : !display.is_available ? (
+              <div className="p-6" role="status">{slot.name} · Availability pending. Reload to check this slot.</div>
             ) : (
               <div className="flex min-h-[420px] flex-col p-6">
                 <div className="flex items-center justify-between text-xs uppercase tracking-[0.2em] text-zinc-400">
