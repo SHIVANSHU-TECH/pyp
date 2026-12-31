@@ -7,7 +7,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const slotId = Number(url.searchParams.get("slotId"));
   if (!slotId) return jsonError("slotId is required");
-  if (!isSupabaseConfigured()) return jsonOk({ occupancy: [] });
+  if (!isSupabaseConfigured()) return jsonError("Booking storage unavailable.", 503);
 
   await processBookingLifecycle();
   const admin = createAdminClient();

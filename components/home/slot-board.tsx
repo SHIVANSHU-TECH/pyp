@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Countdown } from "@/components/countdown";
@@ -13,7 +13,7 @@ import { isSupabaseBrowserConfigured } from "@/lib/supabase/browser-config";
 import type { HomepageSlot } from "@/lib/data/homepage";
 import type { SlotDisplay } from "@/types/database";
 
-export function SlotBoard({ initial }: { initial: HomepageSlot[] }) {
+export function SlotBoard({ initial, hourlyRate = DEFAULT_PRICING.hourlyRatePaise, dailyRate = DEFAULT_PRICING.dailyRatePaise }: { initial: HomepageSlot[]; hourlyRate?: number; dailyRate?: number }) {
   const [slots, setSlots] = useState(initial);
 
   const [now, setNow] = useState<number | null>(null);
@@ -55,8 +55,8 @@ export function SlotBoard({ initial }: { initial: HomepageSlot[] }) {
     };
   }, []);
 
-  const hourly = useMemo(() => formatInrFromPaise(DEFAULT_PRICING.hourlyRatePaise), []);
-  const daily = useMemo(() => formatInrFromPaise(DEFAULT_PRICING.dailyRatePaise), []);
+  const hourly = formatInrFromPaise(hourlyRate);
+  const daily = formatInrFromPaise(dailyRate);
 
   return (
     <div className="grid gap-4 md:grid-cols-3">

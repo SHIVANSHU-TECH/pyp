@@ -1,3 +1,4 @@
+import { getSettings, ratesFromSettings } from "@/lib/settings";
 import Link from "next/link";
 import { SlotBoard } from "@/components/home/slot-board";
 import { StatsBar } from "@/components/home/stats-bar";
@@ -5,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { getHomepageSlots, getPlatformStats } from "@/lib/data/homepage";
 import { formatInrFromPaise } from "@/lib/utils";
 import {
-  DEFAULT_PRICING,
+
   PRODUCT_NAME,
   PRODUCT_SUBHEADLINE,
   PRODUCT_TAGLINE,
@@ -15,7 +16,8 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const [slots, stats] = await Promise.all([getHomepageSlots(), getPlatformStats()]);
+  const [slots, stats, settings] = await Promise.all([getHomepageSlots(), getPlatformStats(), getSettings()]);
+  const rates = ratesFromSettings(settings);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 md:py-16">
@@ -37,13 +39,13 @@ export default async function HomePage() {
       <section id="slots" className="mt-14">
         <div className="mb-6 flex items-end justify-between gap-4">
           <div>
-            <h2 className="display text-3xl">Three slots. Real scarcity.</h2>
+            <h2 className="display text-3xl">Homepage placements</h2>
             <p className="mt-2 text-sm text-zinc-600">
               Only currently live promotions appear here. Everything else is waiting for its window.
             </p>
           </div>
         </div>
-        <SlotBoard initial={slots} />
+        <SlotBoard initial={slots} hourlyRate={rates.hourlyRatePaise} dailyRate={rates.dailyRatePaise} />
       </section>
 
       <section className="mt-20 grid gap-8 md:grid-cols-3">
@@ -61,16 +63,21 @@ export default async function HomePage() {
       </section>
 
       <section className="mt-16 rounded-[32px] bg-zinc-950 p-8 text-white md:p-12">
-        <h2 className="display text-3xl">Time, not permanence.</h2>
+        <h2 className="display text-3xl">Choose how long to appear</h2>
         <p className="mt-3 max-w-2xl text-zinc-300">
-          {formatInrFromPaise(DEFAULT_PRICING.hourlyRatePaise)}/hour · {formatInrFromPaise(DEFAULT_PRICING.dailyRatePaise)}/day ·{" "}
-          {formatInrFromPaise(DEFAULT_PRICING.threeDayRatePaise)}/3 days · {formatInrFromPaise(DEFAULT_PRICING.sevenDayRatePaise)}/7 days.
+          {formatInrFromPaise(rates.hourlyRatePaise)}/hour · {formatInrFromPaise(rates.dailyRatePaise)}/day ·{" "}
+          {formatInrFromPaise(rates.threeDayRatePaise)}/3 days · {formatInrFromPaise(rates.sevenDayRatePaise)}/7 days.
         </p>
         <Button asChild variant="lime" className="mt-6">
-          <Link href="/pricing">See pricing</Link>
+          <Link href="/book">Choose a time</Link>
         </Button>
       </section>
 
+      <section className="mt-8 rounded-3xl border border-zinc-200 p-6">
+        <h2 className="display text-2xl">Planning several placements?</h2>
+        <p className="my-3 text-zinc-600">Email us for a campaign estimate. A booking buys display time. Views, clicks and sales are not guaranteed. Confirm your slot through Razorpay.</p>
+        <a className="font-semibold underline" href="mailto:shivanshushukla2022@gmail.com?subject=Promote%20Yourself%20campaign%20enquiry&amp;body=Brand%3A%20%0ADates%20and%20times%20IST%3A%20%0ABudget%3A%20">Request a campaign estimate →</a>
+      </section>
       <section className="mt-16">
         <h2 className="display text-2xl">Not allowed</h2>
         <ul className="mt-4 grid gap-2 text-sm text-zinc-600 md:grid-cols-2">

@@ -5,10 +5,11 @@ export async function notifyUser(input: {
   type: string;
   title: string;
   body: string;
+  emailOnly?: boolean;
   metadata?: Record<string, unknown>;
 }) {
   const admin = createAdminClient();
-  await admin.from("notifications").insert({
+  if (!input.emailOnly) await admin.from("notifications").insert({
     user_id: input.userId,
     type: input.type,
     title: input.title,

@@ -74,12 +74,13 @@ export async function POST(request: Request) {
       notes: { bookingId: created.bookingId, userId: user.id },
     });
 
-    await admin
+    const linked = await admin
       .from("bookings")
       .update({ razorpay_order_id: order.id })
-      .eq("id", created.bookingId);
+      .eq("id", created.bookingId).select("id").single();
+    if (linked.error || !linked.data) return jsonError("Could not link your payment order. No charge was made.", 503);
 
-    await admin.from("payments").insert({
+    const stored = await admin.from("payments").insert({
       booking_id: created.bookingId,
       user_id: user.id,
       razorpay_order_id: order.id,
@@ -88,6 +89,7 @@ export async function POST(request: Request) {
       status: "created",
     });
 
+    if (stored.error) return jsonError("Could not save payment details. No charge was made.", 503);
     return jsonOk({
       bookingId: created.bookingId,
       promotionId: created.promotionId,
