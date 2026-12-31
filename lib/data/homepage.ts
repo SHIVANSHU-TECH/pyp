@@ -32,12 +32,15 @@ export async function getHomepageSlots(): Promise<HomepageSlot[]> {
   const admin = createAdminClient();
   await processBookingLifecycle();
 
-  const [{ data: slots }, { data: displays }] = await Promise.all([
+  const [{ data: slots, error: slotsError }, { data: displays, error: displayError }] = await Promise.all([
     admin.from("slots").select("*").eq("is_active", true).order("sort_order"),
     admin.from("slot_display").select("*"),
   ]);
 
-  const slotRows = (slots as Slot[] | null) ?? FALLBACK_SLOTS;
+  if (slotsError || displayError || !slots || !displays) {
+    throw new Error("Slot availability is temporarily unavailable. Please retry.");
+  }
+  const slotRows = slots as Slot[];
   const displayRows = (displays as SlotDisplay[] | null) ?? [];
 
   return slotRows.map((slot) => ({
